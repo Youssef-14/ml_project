@@ -1,3 +1,4 @@
+from math import tau
 from pathlib import Path
 
 import pandas as pd
@@ -26,3 +27,15 @@ def split_data():
         X, y, test_size=0.20, stratify=y, random_state=42,
     )
     return X_train, X_test, y_train, y_test, numeric_features
+
+
+
+def add_engineered_features(features):
+    angular_speed = features["Rotational speed [rpm]"] * tau / 60
+    return features.assign(**{
+        "Temperature difference [K]": (
+            features["Process temperature [K]"] - features["Air temperature [K]"]
+        ),
+        "Estimated power [W]": features["Torque [Nm]"] * angular_speed,
+        "Torque x tool wear [Nm min]": features["Torque [Nm]"] * features["Tool wear [min]"],
+    })
