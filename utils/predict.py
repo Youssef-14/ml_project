@@ -7,7 +7,10 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from . import ai4i_data
+if __package__:
+    from . import ai4i_data
+else:
+    import ai4i_data
 
 
 DEFAULT_MODEL_PATH = Path("artifacts/ai4i_model.joblib")

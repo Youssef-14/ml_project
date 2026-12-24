@@ -3,3 +3,4 @@ matplotlib
 pandas
 display
 scikit-learn
+numpy

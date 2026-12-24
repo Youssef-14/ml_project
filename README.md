@@ -1,6 +1,6 @@
 # AI4I 2020 Predictive Maintenance
 
-A machine learning course project that classifies machine failures using six operating inputs. The experiments compare logistic regression and a linear SVM, measure the value of three derived features, and select alert thresholds for rare failures.
+A predictive maintenance project that classifies machine failures using six operating inputs. The experiments compare logistic regression and a linear SVM, measure the contribution of three derived features, and select alert thresholds for rare failures.
 
 **10,000 observations · 339 failures (3.39%) · 5 stratified validation folds**
 
@@ -20,7 +20,7 @@ python -m jupyterlab
 | [01_data_understanding.ipynb](01_data_understanding.ipynb) | Data quality, class imbalance, and failure rates by product type |
 | [02_data_preparation.ipynb](02_data_preparation.ipynb) | The stratified 80/20 split and failure rates across the five folds |
 | [03_feature_engineering.ipynb](03_feature_engineering.ipynb) | Derived feature distributions and leave-one-feature-out ablation |
-| [04_modeling_and_evaluation.ipynb](04_modeling_and_evaluation.ipynb) | Threshold comparison, precision–recall curves, confusion matrices, and error analysis |
+| [04_modeling_and_evaluation.ipynb](04_modeling_and_evaluation.ipynb) | Threshold comparison, confusion matrices, repeated validation, and class weighting |
 
 Each notebook runs independently. The [utils/](utils/) package contains the Python modules and command-line tools.
 
@@ -111,13 +111,55 @@ For the current logistic model, the score represents the log-odds of failure. Th
 3. Select each threshold to maximize failure recall while limiting false positives to 1% of normal validation observations.
 4. Choose the export by validation recall, breaking ties with out-of-fold AP, and refit the selected model on the 8,000 training rows. Use the reserved test split to report performance.
 
-The comparison applies binary classification from lecture B4 and labs 4–5, and regularization, feature engineering, and cross-validation from lectures B7 and B8.
+## Additional validation experiments
+
+### Stability across validation folds
+
+The three models were compared at their default thresholds over five repetitions of stratified five-fold validation. Each repetition used the same folds across models and kept the selected regularization values fixed.
+
+| Model | Mean sensitivity | Mean specificity | Mean balanced accuracy | First place |
+| --- | ---: | ---: | ---: | ---: |
+| Logistic regression · 6 features | 19.63% | 99.76% | 59.70% | 0 / 5 |
+| Logistic regression · 9 features | 24.50% | 99.74% | **62.12%** | **5 / 5** |
+| Linear SVM · 9 features | 0.00% | 100.00% | 50.00% | 0 / 5 |
+
+The ranking was the same in all five repetitions. The linear SVM detected zero failures at its default decision threshold.
+
+### Class-weighted logistic regression
+
+The nine-feature logistic regression used inverse-frequency weights computed in each training fold. Both versions used the same folds and the default probability threshold of 0.5.
+
+| Training setup | Mean sensitivity | Mean specificity | Mean balanced accuracy | Mean false alerts per repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Unweighted | 24.50% | 99.74% | 62.12% | 20.4 |
+| Class-weighted | **83.32%** | 84.78% | **84.05%** | 1,176.0 |
+
+Weighting increased mean detections from 66.4 to 225.8 of the 271 failures per repeat. Specificity fell by 14.96 percentage points at the default threshold. Both experiments used the 8,000 development observations.
+
+#### Comparison at a 1% false-alert budget
+
+The same nine-feature logistic models were compared on the same five repetitions of stratified five-fold validation. Each repetition used the out-of-fold predictions to choose a separate threshold for each model, maximizing sensitivity with at most 77 false alerts among 7,729 normal observations.
+
+| Training setup | Mean sensitivity | Mean false positive rate | Mean failures detected out of 271 | Mean false alerts |
+| --- | ---: | ---: | ---: | ---: |
+| Unweighted | **38.08%** | 0.99% | **103.2** | 76.8 |
+| Class-weighted | 34.54% | 0.97% | 93.6 | 75.2 |
+
+Both models met the budget in every repetition. The unweighted model detected more failures in all five repetitions, averaging 9.6 additional detections and 1.6 additional false alerts. These results describe the operating points on the validation predictions used to choose the thresholds.
+
+#### Test comparison at the validation-selected thresholds
+
+The thresholds came from the original five-fold validation assignment (seed 42). Both models were refit on the 8,000 development rows and evaluated at those fixed thresholds on the 2,000 test observations, including 68 failures.
+
+| Training setup | Decision-score threshold | Sensitivity | Failures detected | Failures missed | False alerts | False positive rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Unweighted | -0.737147 | **33.82%** | **23 / 68** | 45 | **16** | **0.83%** |
+| Class-weighted | 2.702485 | 29.41% | 20 / 68 | 48 | 20 | 1.04% |
+
+The unweighted model detected three more failures and produced four fewer false alerts on this test split. The class-weighted model reached a 1.04% test false positive rate after meeting the 1% limit on the reference validation folds.
 
 ## Remaining work
 
-- [x] Add a batch prediction command that reads measurements from CSV and writes decision scores and alerts.
-- [ ] Build an application that loads the Joblib artifact, accepts the six measurements, and displays the score and alert.
-- [ ] Add automated checks for the input schema, feature calculations, and prediction consistency after export and reload.
-- [ ] Compare class-weighted logistic regression under the same validation budget, focusing on missed `TWF` and `HDF` failures.
-- [ ] Assess stability across additional stratified splits and validate the final configuration on independently collected data when available.
-- [ ] Prepare the course report and oral presentation around the ablation, precision–recall comparison, and false-alert trade-off.
+- [ ] Build an application that loads the exported Joblib model, accepts the six operating inputs, and displays the decision score and failure alert.
+- [ ] Add automated tests for input validation, derived feature calculations, and prediction consistency after export and reload.
+- [ ] Evaluate failure recall and the false-alert rate on an independent dataset to check how well the selected model and threshold generalize.
