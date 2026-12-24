@@ -11,5 +11,8 @@ env/
 # Jupyter
 .ipynb_checkpoints/
 
+# Generated model exports
+/artifacts/
+
 # IDE
 .idea/workspace.xml

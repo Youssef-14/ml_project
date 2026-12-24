@@ -1,3 +1,5 @@
+joblib
+matplotlib
 pandas
 display
 scikit-learn
