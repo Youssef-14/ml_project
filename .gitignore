@@ -14,5 +14,8 @@ env/
 # Generated model exports
 /artifacts/
 
+# LaTeX build output
+/report/out/
+
 # IDE
 .idea/workspace.xml
