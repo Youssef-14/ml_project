@@ -67,6 +67,8 @@ Estimated power had the largest effect in this experiment. Removing it lowered a
 
 The exported model missed 45 of 68 test failures, including all 10 with a `TWF` flag and 19 of the 29 with an `HDF` flag. Product type `L` accounted for 15 of its 16 false alerts among 1,132 normal observations of that type. The dataset is synthetic, several subgroups are small, and the comparison reuses a previously reported test split.
 
+The 10 tool wear failures had a median tool wear of 212 minutes, compared with 154 minutes for the other missed failures and 142 minutes for detected failures. Still, 166 normal observations fell within the TWF wear range of 198–246 minutes. Median estimated power for the TWF group was 5.82 kW, compared with 6.24 kW for normal observations and 8.30 kW for detected failures. All 10 TWF decision scores were below the alert threshold by 0.50 to 4.36 score units. These group-level differences describe the test cases. They cannot establish why the model missed any individual failure.
+
 ## Export the model
 
 Run the export module from the repository root.
@@ -157,6 +159,50 @@ The thresholds came from the original five-fold validation assignment (seed 42).
 | Class-weighted | 2.702485 | 29.41% | 20 / 68 | 48 | 20 | 1.04% |
 
 The unweighted model detected three more failures and produced four fewer false alerts on this test split. The class-weighted model reached a 1.04% test false positive rate after meeting the 1% limit on the reference validation folds.
+
+### Quadratic estimated power
+
+The current nine-feature logistic regression was compared with a variant that adds the square of standardized estimated power. Scaling was fitted within each training fold. Both models used the same regularization and five repetitions of stratified five-fold validation, with thresholds selected separately under the same 1% false-positive limit (up to 77 false alerts per repetition).
+
+| Model | Mean sensitivity | Mean false positive rate | Mean failures detected out of 271 | Mean false alerts |
+| --- | ---: | ---: | ---: | ---: |
+| Current logistic regression | 38.08% | 0.99% | 103.2 | 76.8 |
+| With quadratic power | **40.52%** | **0.96%** | **109.8** | **74.4** |
+
+The quadratic variant detected more failures in all five repetitions. It averaged 6.6 additional detections and 2.4 fewer false alerts per repetition. The reported operating points were measured on the out-of-fold predictions used to choose the thresholds.
+
+#### Test comparison and tool wear failures
+
+Both models were refit on the 8,000 development rows and evaluated on the same 2,000 test rows with their thresholds fixed by the reference validation folds (seed 42).
+
+| Model | Decision-score threshold | Sensitivity | Failures detected | False alerts | False positive rate | TWF detected |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Current logistic regression | -0.737147 | 33.82% | 23 / 68 | 16 | 0.83% | 0 / 10 |
+| With quadratic power | -0.688684 | 33.82% | 23 / 68 | 14 | 0.72% | 0 / 10 |
+
+On this test split, the quadratic term reduced false alerts by two at the same sensitivity. The models detected 20 of the same failures and three different failures each. Both missed all ten TWF cases.
+
+### RBF SVM at the 1% false-positive limit
+
+The RBF SVM and current unweighted logistic regression used the same nine inputs and preprocessing. A grid search on the reference five-fold validation assignment selected `C = 10` and `gamma = 0.1` for the SVM, with a mean fold average precision of 0.7713. Both models kept fixed hyperparameters across five paired repetitions. In each repetition, their thresholds were selected separately to maximize sensitivity with at most 77 false alerts among 7,729 normal observations.
+
+| Model | Mean sensitivity | Mean false positive rate | Mean failures detected out of 271 | Mean false alerts |
+| --- | ---: | ---: | ---: | ---: |
+| Current logistic regression | 38.08% | 0.99% | 103.2 | 76.8 |
+| RBF SVM | **74.61%** | **0.97%** | **202.2** | **75.0** |
+
+Both models met the limit in all five repetitions. The RBF SVM detected more failures each time and averaged 99.0 additional detections with 1.8 fewer false alerts per repetition. This comparison uses the validation predictions that were also used to choose the thresholds.
+
+#### Test comparison and tool wear failures
+
+Both models were refit on the 8,000 development rows. Their thresholds were fixed using the reference validation folds (seed 42) and then applied to the same 2,000 test observations, including 68 failures and 10 tool wear failures (TWF).
+
+| Model | Decision-score threshold | Sensitivity | Failures detected | False alerts | False positive rate | TWF detected |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Current logistic regression | -0.737147 | 33.82% | 23 / 68 | 16 | 0.83% | 0 / 10 |
+| RBF SVM | -0.453781 | **75.00%** | **51 / 68** | 20 | 1.04% | **2 / 10** |
+
+The RBF SVM detected 29 failures missed by logistic regression, including two TWF cases, and missed one failure that logistic regression detected. This yielded 28 additional detections and four additional false alerts on the test split. Its test false-positive rate was 1.04% after meeting the 1% limit on the reference validation folds.
 
 ## Remaining work
 

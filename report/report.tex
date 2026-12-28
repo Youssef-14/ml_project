@@ -56,73 +56,124 @@
 \thispagestyle{firstpage}
 \begin{tcolorbox}[colback=WhiteSmoke,width=\linewidth,arc=1mm,auto outer arc]
 \section*{Riassunto}
-Si confrontano regressione logistica e SVM lineare per riconoscere i guasti nel dataset sintetico AI4I 2020. L'obiettivo è rilevare la classe rara limitando i falsi allarmi. Le soglie sono fissate in validazione con un limite dell'1\% di falsi positivi. Sul test, la regressione logistica senza pesi, con nove variabili, rileva 23 guasti su 68 e genera 16 falsi allarmi. Con lo stesso criterio di scelta della soglia, la variante con pesi di classe rileva 20 guasti e genera 20 falsi allarmi.
+Si confrontano regressione logistica, SVM lineare e SVM con kernel RBF per rilevare i guasti nel dataset sintetico AI4I 2020. L'obiettivo è aumentare il richiamo con al massimo l'1\% di falsi positivi in validazione. Sul test, la logistica a nove variabili rileva 23 guasti su 68 con 16 falsi allarmi. L'SVM RBF ne rileva 51, inclusi due guasti da usura dell'utensile, con 20 falsi allarmi. Il tasso di falsi positivi dell'RBF sul test è dell'1,04\%.
 \end{tcolorbox}
 \vspace{1.5ex}
 }]
 
 \section{Introduzione}
-Un allarme può orientare le ispezioni verso macchine in condizioni anomale. Un guasto mancato può causare un fermo, mentre un falso allarme richiede una verifica superflua. Il problema è formulato come classificazione binaria di una singola osservazione operativa. Il modello riceve sei variabili e restituisce un punteggio e un allarme in base a una soglia.
+Un allarme può orientare le ispezioni verso macchine in condizioni anomale. Un guasto mancato può causare un fermo, mentre un falso allarme richiede una verifica superflua. Il problema è formulato come classificazione binaria di una singola osservazione operativa. Il modello riceve sei variabili e restituisce un punteggio. L'allarme scatta quando il punteggio raggiunge la soglia.
 
-Il lavoro usa il dataset AI4I 2020 del repository UCI \cite{ai4i}. Si confrontano due classificatori lineari e si misura l'effetto delle variabili derivate e dei pesi di classe. Il confronto usa anche la curva precisione--richiamo, particolarmente informativa in presenza di una classe rara \cite{saito2015}.
+Si usa il dataset AI4I 2020 del repository UCI \cite{ai4i}. Gli esperimenti verificano il contributo delle variabili derivate, l'effetto della ponderazione delle classi e il vantaggio di relazioni non lineari. Per valutare la classe rara si considera anche la curva precisione--richiamo \cite{saito2015}.
 
 \section{Metodi}
-\textbf{Dati e pre-elaborazione.} Il dataset contiene 10\,000 osservazioni e 339 guasti (3,39\%). Gli ingressi sono il tipo di prodotto, le temperature dell'aria e del processo, la velocità di rotazione, la coppia e l'usura dell'utensile. La variabile obiettivo è \texttt{Machine failure}. Gli identificativi e gli indicatori delle modalità di guasto sono esclusi dagli ingressi. Questi ultimi servono a descrivere gli errori a posteriori.
+\textbf{Esplorazione dei dati.}
+Il file contiene 10\,000 righe, 14 colonne e 339 guasti (3,39\%). Non sono stati rilevati valori mancanti o duplicati, anche escludendo gli identificativi. Le sei variabili di ingresso sono il tipo di prodotto, le temperature dell'aria e del processo, la velocità di rotazione, la coppia e l'usura dell'utensile. La variabile obiettivo è \texttt{Machine failure}. Gli identificativi e gli indicatori delle modalità di guasto sono esclusi dagli ingressi. I 9 guasti senza un indicatore attivo e le 18 osservazioni normali con almeno un indicatore attivo sono valutati usando il valore della variabile obiettivo.
 
-Alle sei variabili iniziali si aggiungono, nelle configurazioni estese, la differenza di temperatura, la potenza stimata $P=M(2\pi r/60)$ e il prodotto tra coppia e usura, con $M$ in N\,m e $r$ in giri/min. Le variabili numeriche sono standardizzate e il tipo di prodotto è codificato in one-hot. I parametri della trasformazione sono stimati sui dati di addestramento di ciascun fold.
+\textbf{Partizione e pre-elaborazione.}
+La divisione stratificata (seme 42) riserva 2\,000 osservazioni e 68 guasti al test. Le altre 8\,000 osservazioni, con 271 guasti, costituiscono l'insieme di sviluppo. Nella validazione stratificata a cinque fold ogni addestramento usa 6\,400 righe e ogni validazione 1\,600. Le variabili numeriche sono standardizzate e il tipo di prodotto è codificato in one-hot. I parametri del pretrattamento sono stimati sui dati di addestramento di ciascun fold.
 
-\textbf{Classificatori.} Con $s_i=\mathbf w^\top\mathbf x_i+b$, la regressione logistica stima $p_i=(1+\exp(-s_i))^{-1}$. La perdita per esempio è
+\textbf{Variabili derivate.}
+Alle sei variabili iniziali si aggiungono la differenza tra temperatura di processo e dell'aria, la potenza stimata $P=M(2\pi r/60)$ e il prodotto tra coppia e usura, con $M$ in N\,m e $r$ in giri/min. Una variante aggiunge anche il quadrato della potenza standardizzata. La standardizzazione del termine quadratico è eseguita nel fold di addestramento.
+
+\textbf{Classificatori.}
+Il riferimento predice sempre la classe maggioritaria. Con $s_i=\mathbf w^\top\mathbf x_i+b$, la regressione logistica stima $p_i=(1+\exp(-s_i))^{-1}$. La perdita binaria per esempio è
 \[
   \ell_i=-y_i\log p_i-(1-y_i)\log(1-p_i).
 \]
-La funzione obiettivo combina la perdita con una penalità $L_2$ sui coefficienti. Nella variante pesata, la perdita dell'esempio è moltiplicata per $n/(2n_{y_i})$, calcolato sul fold di addestramento. L'SVM lineare usa la perdita hinge $\max(0,1-t_i s_i)$ con $t_i=2y_i-1$ e regolarizzazione dei coefficienti. Si usa \texttt{scikit-learn} \cite{pedregosa2011}.
+La funzione obiettivo include una penalità $L_2$ sui coefficienti. Nella variante pesata la perdita è moltiplicata per $n/(2n_{y_i})$, con $n_{y_i}$ pari al numero di esempi di quella classe nel fold di addestramento. L'SVM lineare combina la perdita hinge $\max(0,1-t_i s_i)$ con la regolarizzazione, dove $t_i=2y_i-1$. Il kernel RBF permette una frontiera non lineare usando $K(\mathbf x,\mathbf x')=\exp(-\gamma\lVert\mathbf x-\mathbf x'\rVert^2)$. Tutti i modelli sono implementati con \texttt{scikit-learn} \cite{pedregosa2011}.
 
-\textbf{Protocollo.} La partizione stratificata riserva 2\,000 osservazioni (68 guasti) al test e 8\,000 (271 guasti) allo sviluppo. Nella validazione a cinque fold ogni addestramento usa 6\,400 righe e ogni validazione 1\,600. Si confrontano quattro valori di $C$ mediante AP media sui fold. Le soglie di allarme sono scelte sui punteggi fuori fold massimizzando il richiamo, con al massimo 77 falsi allarmi su 7\,729 osservazioni normali. I modelli sono poi riaddestrati sulle 8\,000 righe e valutati sulle 2\,000 di test con le soglie della validazione di riferimento.
+\textbf{Selezione dei modelli e delle soglie.}
+La griglia iniziale di $C$ contiene $0{,}01$, $0{,}1$, $1$ e $10$. La scelta in base all'AP media sui fold porta a $C=1$ per la logistica e a $C=0{,}1$ per l'SVM lineare. Per l'RBF si confrontano $C$ in $\{0{,}1;1;10\}$ e $\gamma$ in $\{0{,}01;0{,}1;1\}$. Si selezionano $C=10$ e $\gamma=0{,}1$, con AP media di 0,7713.
+
+Per ogni modello si fissa una soglia sui punteggi prodotti fuori fold. Si massimizza il richiamo consentendo fino a 77 falsi allarmi su 7\,729 osservazioni normali (1\%). A parità di richiamo si sceglie la soglia più restrittiva. I confronti supplementari usano le stesse cinque assegnazioni dei fold (semi da 42 a 46), con iperparametri fissi. Sul test si riaddestrano i modelli sulle 8\,000 righe e si applicano le soglie scelte nella validazione di riferimento, con seme 42.
 
 \section{Risultati sperimentali}
-Il richiamo è $TP/(TP+FN)$, la precisione è $TP/(TP+FP)$ e il tasso di falsi positivi è $FP/(FP+TN)$. La specificità è il complemento di quest'ultimo tasso, mentre l'accuratezza bilanciata è la media tra richiamo e specificità. L'average precision (AP) riassume la curva precisione--richiamo pesando la precisione a ogni soglia per l'incremento di richiamo.
+Il richiamo è $TP/(TP+FN)$, la precisione è $TP/(TP+FP)$ e il tasso di falsi positivi (FPR) è $FP/(FP+TN)$. L'accuratezza è la frazione di predizioni corrette. La specificità è $1-\mathrm{FPR}$ e l'accuratezza bilanciata è la media tra richiamo e specificità. L'average precision (AP) riassume la curva precisione--richiamo pesando la precisione per l'incremento di richiamo.
+
+\textbf{Riferimento e contributo delle variabili.}
+La classe maggioritaria raggiunge il 96,61\% di accuratezza fuori fold, con zero guasti rilevati. Alla soglia logistica di 0,5, le variabili derivate aumentano le rilevazioni da 54 a 68 su 271, con 20 falsi allarmi in entrambi i casi. Nell'ablazione, l'AP media passa da 0,4686 con sei variabili a 0,5005 con nove. Togliendo solo la potenza scende a 0,4684. Togliendo la differenza di temperatura o il prodotto coppia-usura si ottengono rispettivamente 0,5002 e 0,5027.
+
+\textbf{Confronto iniziale e stabilità.}
+La Figura~\ref{fig:pr} confronta i tre modelli iniziali sul test (AP 0,421 per la logistica a sei variabili, 0,464 per quella a nove e 0,445 per l'SVM lineare). Per la logistica a nove variabili, la soglia di riferimento porta da 12 a 23 guasti rilevati e da 9 a 16 falsi allarmi rispetto alla soglia 0,5. Alle soglie predefinite, la graduatoria per accuratezza bilanciata resta stabile nelle cinque ripetizioni: 62,12\% per la logistica a nove variabili, 59,70\% per quella a sei e 50,00\% per l'SVM lineare, che in queste condizioni rileva zero guasti.
 
 \begin{figure}[tb]
 \centering
 \reportfigure{figures/precisione-richiamo.png}{Inserire la curva precisione--richiamo sul test}
-\caption{Curva precisione--richiamo sul test per i modelli confrontati.}
+\caption{Curve precisione--richiamo sul test per i tre modelli iniziali.}
 \label{fig:pr}
 \end{figure}
+
+\textbf{Pesi di classe.}
+Alla soglia logistica di 0,5, i pesi fanno salire il richiamo medio dal 24,50\% all'83,32\% e riducono la specificità dal 99,74\% all'84,78\%. Con il limite dell'1\% in validazione, la logistica pesata rileva in media 93,6 guasti contro 103,2 senza pesi, con 75,2 e 76,8 falsi allarmi rispettivamente.
+
+\textbf{Analisi dei guasti mancati.}
+La logistica a nove variabili senza pesi manca 45 guasti, inclusi tutti i 10 con indicatore \texttt{TWF} (usura dell'utensile) e 19 dei 29 con indicatore \texttt{HDF}. Il tipo \texttt{L} concentra 15 dei 16 falsi allarmi su 1\,132 righe normali di quel tipo. L'usura mediana nei casi TWF è di 212 minuti, contro 154 negli altri guasti mancati e 142 tra i guasti rilevati. Nella stessa fascia di usura dei TWF (198--246 minuti) ricadono 166 osservazioni normali. La potenza mediana è di 5,82\,kW nei TWF, 6,24\,kW nelle osservazioni normali e 8,30\,kW nei guasti rilevati. La Figura~\ref{fig:twf} mostra la sovrapposizione delle misure. Questi confronti descrivono il sottogruppo osservato.
+
+\begin{figure}[tb]
+\centering
+\reportfigure{figures/usura-potenza.png}{Inserire il grafico di usura e potenza per esito}
+\caption{Usura dell'utensile e potenza stimata nelle osservazioni del test.}
+\label{fig:twf}
+\end{figure}
+
+\textbf{Termine quadratico e kernel RBF.}
+Il termine quadratico aumenta il richiamo medio dal 38,08\% al 40,52\%, con 74,4 falsi allarmi contro 76,8. L'SVM RBF raggiunge il 74,61\% di richiamo medio con 75,0 falsi allarmi. La Tabella~\ref{tab:cv} riassume i confronti nelle cinque ripetizioni. Le soglie e le metriche riportate in questa tabella derivano dagli stessi punteggi fuori fold.
 
 \begin{table}[tb]
 \centering
 \small
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}lrrr@{}}
 \hline
-Modello & AP & $TP$ & $FN$ & $FP$\\
+Modello & Richiamo & $TP$ & $FP$\\
 \hline
-Logistica (6 var.) & 0,421 & 24 & 44 & 21\\
-Logistica (9 var.) & 0,464 & 23 & 45 & 16\\
-SVM lineare & 0,445 & 18 & 50 & 14\\
-Logistica pesata (9 var.) & -- & 20 & 48 & 20\\
+Logistica 9 & 38,08\% & 103,2 & 76,8\\
+Logistica pesata & 34,54\% & 93,6 & 75,2\\
+Logistica quadratica & 40,52\% & 109,8 & 74,4\\
+SVM RBF & 74,61\% & 202,2 & 75,0\\
 \hline
 \end{tabular}
-\caption{Risultati sul test alle soglie fissate in validazione. Il trattino indica un valore di AP non riportato nel confronto con i pesi di classe.}
-\label{tab:test}
+\caption{Medie delle cinque ripetizioni, con limite dell'1\% di falsi positivi in validazione.}
+\label{tab:cv}
 \end{table}
 
-\textbf{Variabili derivate.} In validazione, la logistica passa da 0,4686 a 0,5005 di AP media includendo le tre variabili derivate. Togliendo solo la potenza stimata, l'AP scende a 0,4684. Le variazioni dovute alla rimozione delle altre due variabili sono più contenute.
+\textbf{Confronto finale sul test.}
+La Tabella~\ref{tab:test} riporta i risultati con le soglie fissate in validazione. Le soglie sui punteggi per la logistica di riferimento e l'SVM RBF sono rispettivamente $-0{,}737147$ e $-0{,}453781$. La logistica quadratica rileva lo stesso numero di guasti della logistica di riferimento e riduce i falsi allarmi da 16 a 14. Ciascuna versione rileva tre guasti che l'altra manca. L'RBF rileva 29 guasti mancati dalla logistica e perde una sua rilevazione. Il guadagno netto è di 28 guasti, con quattro falsi allarmi in più. L'RBF rileva 2 dei 10 casi TWF e raggiunge un FPR dell'1,04\% sul test. La Figura~\ref{fig:cm} riporta le matrici dei tre modelli iniziali.
 
-\textbf{Confronto sul test.} Tra i tre modelli della curva in Figura~\ref{fig:pr}, la logistica a nove variabili ottiene l'AP più alta (0,464). Al punto operativo indicato in Tabella~\ref{tab:test}, la variante a sei variabili rileva un guasto in più, con cinque falsi allarmi aggiuntivi. La versione a nove variabili registra un tasso di falsi positivi dello 0,83\%.
+\begin{table}[tb]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\hline
+Modello & $TP$ & $FN$ & $FP$ & FPR & TWF\\
+\hline
+Logistica 6 & 24 & 44 & 21 & 1,09\% & --\\
+Logistica 9 & 23 & 45 & 16 & 0,83\% & 0\\
+SVM lineare & 18 & 50 & 14 & 0,72\% & --\\
+Logistica pesata & 20 & 48 & 20 & 1,04\% & --\\
+Logistica quadratica & 23 & 45 & 14 & 0,72\% & 0\\
+SVM RBF & 51 & 17 & 20 & 1,04\% & 2\\
+\hline
+\end{tabular}
+\caption{Test con 68 guasti e 1\,932 normali. TWF conta i casi rilevati sul totale di dieci. Il trattino indica un conteggio non riportato.}
+\label{tab:test}
+\end{table}
 
 \begin{figure}[tb]
 \centering
 \reportfigure{figures/matrici-confusione.png}{Inserire le matrici di confusione sul test}
-\caption{Matrici di confusione alle soglie fissate in validazione.}
+\caption{Matrici di confusione sul test dei tre modelli iniziali alle soglie fissate in validazione.}
 \label{fig:cm}
 \end{figure}
 
-\textbf{Stabilità e pesi di classe.} Su cinque ripetizioni della validazione, la logistica a nove variabili è sempre prima per accuratezza bilanciata alla soglia predefinita (62,12\% in media). Con la stessa soglia logistica di 0,5, i pesi portano il richiamo medio dal 24,50\% all'83,32\% e riducono la specificità dal 99,74\% all'84,78\%. Quando si applica lo stesso limite di falsi allarmi in validazione, il richiamo medio è del 38,08\% senza pesi e del 34,54\% con pesi. Sul test, la variante pesata raggiunge l'1,04\% di falsi positivi, dopo aver rispettato il limite in validazione.
-
-\textbf{Analisi degli errori.} I conteggi della Figura~\ref{fig:cm} distinguono i guasti mancati dai falsi allarmi. La logistica a nove variabili senza pesi manca 45 guasti, inclusi tutti i 10 associati all'indicatore \texttt{TWF}. Il tipo di prodotto \texttt{L} concentra 15 dei 16 falsi allarmi, su 1\,132 osservazioni normali di quel tipo.
+\section{Esportazione e utilizzo}
+La procedura di esportazione implementata seleziona un modello tra le due logistiche senza pesi e l'SVM lineare in base al richiamo in validazione, usando l'AP per risolvere la parità. L'artefatto attuale è la logistica a nove variabili. Il file \texttt{ai4i\_model.joblib} contiene la pipeline addestrata, l'elenco degli ingressi, la soglia e i metadati. Il comando di predizione legge le misure da CSV e scrive i punteggi e gli allarmi in un altro CSV. La stessa pipeline può essere caricata da una futura applicazione.
 
 \section{Conclusioni}
-La regressione logistica a nove variabili senza pesi offre il compromesso selezionato tra guasti rilevati e falsi allarmi. La potenza stimata contribuisce soprattutto alla qualità dell'ordinamento dei punteggi in validazione. Il modello lascia comunque molti guasti non rilevati alla soglia scelta. I dati sintetici, i pochi guasti in alcuni sottogruppi e il riutilizzo della stessa partizione di test limitano la generalizzabilità. Su dati operativi indipendenti si potrà verificare la tenuta della soglia e quantificare il costo relativo di guasti mancati e falsi allarmi.
+La potenza stimata ha fornito il contributo più evidente nell'ablazione. La logistica a nove variabili senza pesi mantiene il tasso di falsi positivi sotto l'1\% sul test con la soglia scelta in validazione. L'SVM RBF ottiene il richiamo più alto (75,00\%) e rileva due casi TWF, con un tasso di falsi positivi leggermente superiore all'1\%. La scelta del modello dipende dal costo relativo dei guasti mancati e delle ispezioni superflue.
+
+I dati sono sintetici, alcuni sottogruppi sono piccoli e la stessa partizione di test è stata riutilizzata per confronti esplorativi. I passi successivi sono verificare richiamo e falsi allarmi su dati operativi indipendenti, aggiungere test automatici per pre-elaborazione ed esportazione e sviluppare un'interfaccia che usi il modello esportato.
 
 \section{Contributi}
 \textbf{Youssef MAATOUG.} Analisi dei dati, implementazione del protocollo sperimentale, valutazione dei modelli e redazione della relazione.
